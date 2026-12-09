@@ -37,6 +37,14 @@ canvas.drag{cursor:grabbing}
 .field>label,.field>.lab{font:700 14px/1.2 "Roboto",sans-serif;color:var(--navy);display:flex;gap:8px;align-items:center}
 .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:12px}
 input[type=text],textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);-webkit-appearance:none;appearance:none}
+
+.edit{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;outline:none;position:relative;overflow-wrap:anywhere}
+.edit.single{white-space:nowrap;overflow:hidden;min-height:46px}
+.edit.multi{white-space:pre-wrap;min-height:150px}
+.edit:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(212,0,26,.15)}
+.edit.is-empty::before{content:attr(data-placeholder);color:#9a9eb0;pointer-events:none;position:absolute;left:12px;right:12px;top:11px;white-space:normal;overflow:hidden}
+.edit.single.is-empty::before{white-space:nowrap;text-overflow:ellipsis}
 textarea{min-height:150px;resize:vertical}
 input[type=text]:focus,textarea:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px rgba(212,0,26,.15)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -89,13 +97,13 @@ input[type=range]{width:100%;accent-color:var(--red)}
     </div>
 
     <div class="field">
-      <label for="name"><span class="num">2</span>Öğrenci adı soyadı</label>
-      <input type="text" id="name" placeholder="Örn. Yamaç Kısa" autocomplete="off" autocapitalize="words" enterkeyhint="next">
+      <label id="lblOgrenci"><span class="num">2</span>Öğrenci adı soyadı</label>
+      <div id="fldOgrenci" class="edit single is-empty" role="textbox" aria-labelledby="lblOgrenci" lang="tr" data-placeholder="Örn. Yamaç Kısa" autocapitalize="words" autocorrect="on" spellcheck="true" enterkeyhint="next"></div>
     </div>
 
     <div class="field">
-      <label for="msg"><span class="num">3</span>Açıklama metni</label>
-      <textarea id="msg" placeholder="Örn. 3/A sınıfı öğrencimiz {ad}, ... Olimpiyatlarında GÜMÜŞ MADALYA kazanarak bizleri gururlandırmıştır."></textarea>
+      <label id="lblMetin"><span class="num">3</span>Açıklama metni</label>
+      <div id="fldMetin" class="edit multi is-empty" role="textbox" aria-multiline="true" aria-labelledby="lblMetin" lang="tr" data-placeholder="Örn. 3/A sınıfı öğrencimiz {ad}, ... Olimpiyatlarında GÜMÜŞ MADALYA kazanarak bizleri gururlandırmıştır." autocapitalize="sentences" autocorrect="on" spellcheck="true" enterkeyhint="enter"></div>
       <div class="row"><button type="button" class="small" id="closing">Kapanış cümlesini ekle</button></div>
       <p class="note">Metnin içine <b>{ad}</b> yazarsanız öğrenci adı otomatik gelir. Satır başı yeni paragraf olur. Metin uzarsa yazı küçülerek sığar.</p>
     </div>
@@ -135,10 +143,34 @@ const TR = 'ıİğĞşŞçÇöÖüÜâîû';
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
-const el = { file: $('file'), fname: $('fname'), zoom: $('zoom'), name: $('name'), msg: $('msg'),
+const el = { file: $('file'), fname: $('fname'), zoom: $('zoom'), name: $('fldOgrenci'), msg: $('fldMetin'),
   medal: $('medalToggle'), share: $('share'), dl: $('download'), closing: $('closing'),
   overlay: $('overlay'), ovimg: $('ovimg'), ovclose: $('ovclose'), toast: $('toast'), filebtn: $('filebtn') };
 
+
+// ---- Metin kutuları: iOS'un "kişi bilgisi" otomatik doldurmasına takılmasın diye düzenlenebilir blok ----
+function makeField(node, single) {
+  node.contentEditable = 'plaintext-only';
+  if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true';
+  const sync = () => node.classList.toggle('is-empty', node.value === '');
+  Object.defineProperty(node, 'value', {
+    get() { let t = (node.innerText || '').replace(/\u00a0/g, ' ').replace(/\r/g, ''); t = t.replace(/\n+$/, ''); return single ? t.replace(/\s*\n\s*/g, ' ') : t; },
+    set(v) { node.textContent = v; sync(); }
+  });
+  node.addEventListener('input', sync);
+  node.addEventListener('keydown', e => { if (single && e.key === 'Enter') { e.preventDefault(); el.msg.focus(); } });
+  node.addEventListener('paste', e => {
+    e.preventDefault();
+    let t = ((e.clipboardData || window.clipboardData).getData('text/plain') || '').replace(/\r/g, '');
+    if (single) t = t.replace(/\s*\n\s*/g, ' ');
+    document.execCommand('insertText', false, t);
+  });
+  node.addEventListener('drop', e => e.preventDefault());
+  sync();
+}
+makeField(el.name, true); makeField(el.msg, false);
+$('lblOgrenci').addEventListener('click', () => el.name.focus());
+$('lblMetin').addEventListener('click', () => el.msg.focus());
 const tpl = new Image(), medalImg = new Image();
 let photo = null, zoom = 1, ox = 0, oy = 0, raf = 0, ready = false;
 
